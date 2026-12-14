@@ -1,0 +1,63 @@
+<svg width="1200" height="1200" viewBox="0 0 1200 1200" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="squircle">
+      <rect width="1200" height="1200" rx="272"/>
+    </clipPath>
+    <linearGradient id="bgGrad" x1="120" y1="80" x2="1080" y2="1120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#071330"/>
+      <stop offset="48%" stop-color="#0A54D6"/>
+      <stop offset="100%" stop-color="#00B8D4"/>
+    </linearGradient>
+    <radialGradient id="orbCyan" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(290 250) rotate(35) scale(540)">
+      <stop offset="0%" stop-color="#64D2FF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#64D2FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbViolet" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(940 880) rotate(-35) scale(520)">
+      <stop offset="0%" stop-color="#5E5CE6" stop-opacity="0.68"/>
+      <stop offset="100%" stop-color="#5E5CE6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbGreen" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(920 260) scale(360)">
+      <stop offset="0%" stop-color="#34C759" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="#34C759" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glassPane" x1="600" y1="130" x2="600" y2="1070" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#E6F2FF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="glassRim" x1="600" y1="120" x2="600" y2="1080" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="42%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="68%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#B8E4FF" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="topSheen" x1="600" y1="140" x2="600" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mGlyph" x1="300" y1="280" x2="900" y2="920" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="60%" stop-color="#EAF6FF"/>
+      <stop offset="100%" stop-color="#C8E8FF"/>
+    </linearGradient>
+    <filter id="glyphShadow" x="220" y="260" width="760" height="720" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#03102A" flood-opacity="0.38"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect width="1200" height="1200" fill="url(#bgGrad)"/>
+    <rect width="1200" height="1200" fill="url(#orbCyan)"/>
+    <rect width="1200" height="1200" fill="url(#orbViolet)"/>
+    <rect width="1200" height="1200" fill="url(#orbGreen)"/>
+
+    <rect x="118" y="118" width="964" height="964" rx="224" fill="url(#glassPane)" stroke="url(#glassRim)" stroke-width="10"/>
+    <path d="M342 132H858C970 132 1068 222 1068 334V430C920 500 765 532 600 532C435 532 280 500 132 430V334C132 222 230 132 342 132Z" fill="url(#topSheen)"/>
+
+    <g filter="url(#glyphShadow)">
+      <path d="M308 848V376C308 336 355 314 386 340L600 526L814 340C845 314 892 336 892 376V848C892 878 868 902 838 902H792C762 902 738 878 738 848V576L628 672C612 686 588 686 572 672L462 576V848C462 878 438 902 408 902H362C332 902 308 878 308 848Z" fill="url(#mGlyph)"/>
+      <path d="M598 468L724 358C740 344 764 362 754 382L642 544C626 566 594 566 578 544L492 430C480 414 498 394 516 406L598 468Z" fill="#64D2FF" fill-opacity="0.55"/>
+    </g>
+
+    <rect x="8" y="8" width="1184" height="1184" rx="264" stroke="url(#glassRim)" stroke-width="8" stroke-opacity="0.65"/>
+  </g>
+</svg>

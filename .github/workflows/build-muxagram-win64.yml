@@ -1,0 +1,340 @@
+name: Build MuxaGram Desktop (Windows x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: muxagram-win64-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PREPARE_PATH: "Telegram/build/prepare/prepare.py"
+
+jobs:
+  prepare-libs:
+    name: Prepare Libraries (win64)
+    runs-on: windows-2025
+    timeout-minutes: 330
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Clean up preinstalled software for disk space
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('Disk C: {0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Prepare directories
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Get repository name
+        shell: bash
+        run: echo "REPO_NAME=${GITHUB_REPOSITORY##*/}" >> $GITHUB_ENV
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
+
+      - name: Init submodules (non-recursive)
+        shell: bash
+        run: |
+          cd "$TBUILD/$REPO_NAME"
+          git submodule update --init --depth=1
+
+      - name: Compute SDK and cache key
+        shell: bash
+        run: |
+          DOCPATH="$TBUILD/$REPO_NAME/docs/building-win.md"
+          SDK="$(grep "SDK version" "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake || true
+          echo "$(sha256sum "$TBUILD/$REPO_NAME/$PREPARE_PATH" | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+          git config --global user.email "muxagram@users.noreply.github.com"
+          git config --global user.name "MuxaGram Builder"
+
+      - name: Detect MSVC toolset and SDK
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Write-Host "VS Path: $vsPath"
+          $msvcDirs = Get-ChildItem (Join-Path $vsPath 'VC\Tools\MSVC') -Directory | Sort-Object Name -Descending
+          Write-Host "MSVC toolsets: $($msvcDirs.Name -join ', ')"
+          $ts1444 = $msvcDirs | Where-Object { $_.Name -like '14.44.*' } | Select-Object -First 1
+          if ($ts1444) {
+            "MSVC_TOOLSET=14.44" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            "MSVC_TOOLSET=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          $sdkBase = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Include'
+          $sdks = Get-ChildItem $sdkBase -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+          Write-Host "Installed SDKs: $($sdks.Name -join ', ')"
+          if ($sdks | Where-Object { $_.Name -eq $env:SDK }) {
+            "USE_SDK=$($env:SDK)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } elseif ($sdks) {
+            "USE_SDK=$($sdks[0].Name)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            "USE_SDK=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - uses: Eden-CI/msvc-dev-cmd@master
+        name: Native Tools Command Prompt
+        with:
+          arch: x64
+          sdk: ${{ env.USE_SDK }}
+          toolset: ${{ env.MSVC_TOOLSET }}
+
+      - name: Configure NuGet sources
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: Restore ThirdParty cache
+        id: cache-third-party
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: muxa-${{ runner.OS }}-x64-third-party-${{ env.CACHE_KEY }}
+          restore-keys: muxa-${{ runner.OS }}-x64-third-party-
+
+      - name: Restore Libraries cache (non-Qt)
+        id: cache-libs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\*
+            !${{ env.LibrariesPath }}\cache_keys
+            !${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\*
+            !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: muxa-${{ runner.OS }}-x64-libs-dbg-${{ env.CACHE_KEY }}
+          restore-keys: muxa-${{ runner.OS }}-x64-libs-dbg-
+
+      - name: Restore Qt cache
+        id: cache-qt
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: muxa-${{ runner.OS }}-x64-qt-dbg-${{ env.CACHE_KEY }}
+          restore-keys: muxa-${{ runner.OS }}-x64-qt-dbg-
+
+      - name: Prepare dependencies (skip-release)
+        run: |
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent
+
+      - name: Prune intermediate build files
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$LibrariesPath" ]; then
+            find "$LibrariesPath" '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.dll' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' ')' -type f ')' -o -empty ')' -delete || true
+          fi
+
+      - name: Save ThirdParty cache
+        if: always() && steps.cache-third-party.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: ${{ steps.cache-third-party.outputs.cache-primary-key }}
+
+      - name: Save Libraries cache (non-Qt)
+        if: always() && steps.cache-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\*
+            !${{ env.LibrariesPath }}\cache_keys
+            !${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\*
+            !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: ${{ steps.cache-libs.outputs.cache-primary-key }}
+
+      - name: Save Qt cache
+        if: always() && steps.cache-qt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: ${{ steps.cache-qt.outputs.cache-primary-key }}
+
+  build-exe:
+    name: Build MuxaGram.exe (win64)
+    needs: prepare-libs
+    runs-on: windows-2025
+    timeout-minutes: 300
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Clean up preinstalled software for disk space
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('Disk C: {0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Prepare directories
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Get repository name
+        shell: bash
+        run: echo "REPO_NAME=${GITHUB_REPOSITORY##*/}" >> $GITHUB_ENV
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
+
+      - name: Init submodules (non-recursive)
+        shell: bash
+        run: |
+          cd "$TBUILD/$REPO_NAME"
+          git submodule update --init --depth=1
+
+      - name: Compute SDK and cache key
+        shell: bash
+        run: |
+          DOCPATH="$TBUILD/$REPO_NAME/docs/building-win.md"
+          SDK="$(grep "SDK version" "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake || true
+          echo "$(sha256sum "$TBUILD/$REPO_NAME/$PREPARE_PATH" | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+      - name: Detect MSVC toolset and SDK
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $msvcDirs = Get-ChildItem (Join-Path $vsPath 'VC\Tools\MSVC') -Directory | Sort-Object Name -Descending
+          $ts1444 = $msvcDirs | Where-Object { $_.Name -like '14.44.*' } | Select-Object -First 1
+          if ($ts1444) {
+            "MSVC_TOOLSET=14.44" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            "MSVC_TOOLSET=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          $sdkBase = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Include'
+          $sdks = Get-ChildItem $sdkBase -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+          if ($sdks | Where-Object { $_.Name -eq $env:SDK }) {
+            "USE_SDK=$($env:SDK)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } elseif ($sdks) {
+            "USE_SDK=$($sdks[0].Name)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            "USE_SDK=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - uses: Eden-CI/msvc-dev-cmd@master
+        name: Native Tools Command Prompt
+        with:
+          arch: x64
+          sdk: ${{ env.USE_SDK }}
+          toolset: ${{ env.MSVC_TOOLSET }}
+
+      - name: Restore ThirdParty cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: muxa-${{ runner.OS }}-x64-third-party-${{ env.CACHE_KEY }}
+          restore-keys: muxa-${{ runner.OS }}-x64-third-party-
+
+      - name: Restore Libraries cache (non-Qt)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\*
+            !${{ env.LibrariesPath }}\cache_keys
+            !${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\*
+            !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: muxa-${{ runner.OS }}-x64-libs-dbg-${{ env.CACHE_KEY }}
+          restore-keys: muxa-${{ runner.OS }}-x64-libs-dbg-
+
+      - name: Restore Qt cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: muxa-${{ runner.OS }}-x64-qt-dbg-${{ env.CACHE_KEY }}
+          restore-keys: muxa-${{ runner.OS }}-x64-qt-dbg-
+
+      - name: Configure and Build MuxaGram.exe
+        run: |
+          cd %TBUILD%\%REPO_NAME%\Telegram
+
+          call configure.bat ^
+          x64 ^
+          -D TDESKTOP_API_ID=2040 ^
+          -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 ^
+          -D CMAKE_CONFIGURATION_TYPES=Debug ^
+          -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF ^
+          -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
+          -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
+          -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
+
+          cmake --build ..\out --config Debug --target Telegram --parallel
+
+      - name: Package MuxaGram Portable Artifact
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:TBUILD "$($env:REPO_NAME)\out\Debug"
+          $res = Join-Path $env:TBUILD "$($env:REPO_NAME)\Telegram\Resources"
+          $art = Join-Path $env:GITHUB_WORKSPACE "MuxaGram-win64"
+          New-Item -ItemType Directory -Force -Path $art | Out-Null
+
+          $exe = Get-ChildItem $out -Filter "*.exe" | Where-Object { $_.Name -in @("MuxaGram.exe", "AyuGram.exe", "Telegram.exe") } | Select-Object -First 1
+          if (-not $exe) {
+            throw "Built executable not found in $out"
+          }
+          Copy-Item $exe.FullName (Join-Path $art "MuxaGram.exe")
+          Get-ChildItem $out -Filter "*.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination $art
+          if (Test-Path (Join-Path $out "modules")) {
+            Copy-Item (Join-Path $out "modules") -Destination $art -Recurse
+          }
+          Copy-Item (Join-Path $res "muxa-liquid-glass-dark.tdesktop-theme") -Destination $art -ErrorAction SilentlyContinue
+          Copy-Item (Join-Path $res "muxa-liquid-glass-light.tdesktop-theme") -Destination $art -ErrorAction SilentlyContinue
+          Get-ChildItem $art | Format-Table Name, Length
+
+      - name: Upload MuxaGram.exe Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuxaGram-win64
+          path: MuxaGram-win64
+          retention-days: 14

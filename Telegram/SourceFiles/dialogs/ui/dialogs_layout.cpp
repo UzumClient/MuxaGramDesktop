@@ -498,6 +498,9 @@ void PaintRow(
 		&& (context.active || context.selected)
 		&& geometry.width() > 36) {
 		p.fillRect(geometry, context.currentBg);
+		const auto pillColor = context.active
+			? st::dialogsBgActive->c
+			: st::dialogsBgOver->c;
 		const auto pillRect = QRectF(geometry).adjusted(6., 2., -6., -2.);
 		MuxaGlass::PaintGlassSurface(
 			p,
@@ -507,8 +510,8 @@ void PaintRow(
 					? MuxaGlass::SurfaceStyle::Regular
 					: MuxaGlass::SurfaceStyle::Clear,
 				.radius = 14.,
-				.tintColor = bg.color(),
-				.baseColor = bg.color(),
+				.tintColor = pillColor,
+				.baseColor = pillColor,
 				.dark = MuxaGlass::IsDarkTheme(),
 				.drawShadow = context.active,
 				.opacityScale = context.active ? 0.95 : 0.72,

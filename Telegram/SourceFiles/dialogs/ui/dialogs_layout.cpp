@@ -507,8 +507,8 @@ void PaintRow(
 					? MuxaGlass::SurfaceStyle::Regular
 					: MuxaGlass::SurfaceStyle::Clear,
 				.radius = 14.,
-				.tintColor = bg->c,
-				.baseColor = bg->c,
+				.tintColor = bg.color(),
+				.baseColor = bg.color(),
 				.dark = MuxaGlass::IsDarkTheme(),
 				.drawShadow = context.active,
 				.opacityScale = context.active ? 0.95 : 0.72,

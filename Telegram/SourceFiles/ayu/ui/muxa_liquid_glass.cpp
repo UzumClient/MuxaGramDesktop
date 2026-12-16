@@ -5,6 +5,7 @@
 #include "ayu/ayu_settings.h"
 #include "styles/palette.h"
 #include "styles/style_ayu_styles.h"
+#include "styles/style_basic.h"
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
 #include "ui/effects/ripple_animation.h"

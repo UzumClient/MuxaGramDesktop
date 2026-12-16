@@ -141,12 +141,13 @@ jobs:
           restore-keys: muxa-${{ runner.OS }}-x64-qt-dbg-
 
       - name: Prepare dependencies (skip-release)
+        if: steps.cache-third-party.outputs.cache-hit != 'true' || steps.cache-libs.outputs.cache-hit != 'true' || steps.cache-qt.outputs.cache-hit != 'true'
         run: |
           set CARGO_INCREMENTAL=0
           %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent
 
       - name: Prune intermediate build files
-        if: always()
+        if: always() && (steps.cache-third-party.outputs.cache-hit != 'true' || steps.cache-libs.outputs.cache-hit != 'true' || steps.cache-qt.outputs.cache-hit != 'true')
         shell: bash
         run: |
           if [ -d "$LibrariesPath" ]; then

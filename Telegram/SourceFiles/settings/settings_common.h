@@ -45,6 +45,7 @@ class SearchFieldController;
 class SettingsButton;
 class AbstractButton;
 class MediaSlider;
+class AbstractCheckView;
 class ToggleView;
 } // namespace Ui
 
